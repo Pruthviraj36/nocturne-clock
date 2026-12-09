@@ -86,31 +86,31 @@ test('layout: 16:9, with and without seconds, centred with screen margins', () =
         const total = last.x + last.size - L.cards[0].x;
         assert.equal(L.cards.length, sec ? 3 : 2);
         assert.ok(total <= 1920 * DESIGN.CLOCK_W_FRAC + 1, `sec=${sec} too wide`);
-        assert.ok(L.S <= 1080 * DESIGN.CLOCK_H_FRAC);
+        assert.ok(L.cardSize <= 1080 * DESIGN.CLOCK_H_FRAC);
         assert.ok(L.cards[0].x >= 1920 * 0.08);
         assert.ok(L.cards[0].y >= 1080 * 0.15);
         assert.ok(Math.abs((L.cards[0].x + total / 2) - 960) <= 1);
-        assert.ok(Math.abs((L.cards[0].y + L.S / 2) - 540) <= 1);
-        assert.equal(L.cards[1].x, L.cards[0].x + L.S + L.gap);
-        assert.equal(L.cards[0].size, L.S);
-        assert.equal(L.cards[1].size, L.S);
+        assert.ok(Math.abs((L.cards[0].y + L.cardSize / 2) - 540) <= 1);
+        assert.equal(L.cards[1].x, L.cards[0].x + L.cardSize + L.gap);
+        assert.equal(L.cards[0].size, L.cardSize);
+        assert.equal(L.cards[1].size, L.cardSize);
     }
 });
 
 test('layout: seconds card is smaller and bottom-aligned', () => {
     const L = clockLayout(1920, 1080, true);
     const [, m, s] = L.cards;
-    assert.ok(Math.abs(s.size - L.S * DESIGN.SECONDS_SCALE) <= 1);
+    assert.ok(Math.abs(s.size - L.cardSize * DESIGN.SECONDS_SCALE) <= 1);
     assert.equal(s.y + s.size, m.y + m.size);
     assert.equal(s.x, m.x + m.size + L.gap);
 });
 
 test('layout: ultrawide is height-limited, portrait is width-limited', () => {
     const uw = clockLayout(3440, 1440, true);
-    assert.ok(Math.abs(uw.S - Math.floor(1440 * DESIGN.CLOCK_H_FRAC)) <= 1);
+    assert.ok(Math.abs(uw.cardSize - Math.floor(1440 * DESIGN.CLOCK_H_FRAC)) <= 1);
     const pt = clockLayout(1080, 1920, true);
     const last = pt.cards[2];
-    assert.ok(pt.S < 1920 * DESIGN.CLOCK_H_FRAC);
+    assert.ok(pt.cardSize < 1920 * DESIGN.CLOCK_H_FRAC);
     assert.ok(pt.cards[0].x > 0 && last.x + last.size < 1080);
 });
 

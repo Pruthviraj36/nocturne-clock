@@ -1,22 +1,34 @@
 import {DESIGN} from './design.js';
 
 /**
- * Card sizes and positions on a monitor of W x H logical pixels.
+ * Card sizes and positions on a monitor of the given size in logical pixels.
  * Two full-size cards (hours, minutes); with `seconds`, a third card scaled by
  * DESIGN.SECONDS_SCALE, bottom-aligned with the others.
- * Each card is {x, y, size}. S is the full card size.
+ * Each card is {x, y, size}; cardSize is the edge of a full-size card.
  */
-export function clockLayout(W, H, seconds = false) {
-    const k = seconds ? DESIGN.SECONDS_SCALE : 0;
-    const units = 2 + DESIGN.GAP + (seconds ? DESIGN.GAP + k : 0);   // row width in S
-    const S = Math.floor(Math.min((W * DESIGN.CLOCK_W_FRAC) / units, H * DESIGN.CLOCK_H_FRAC));
-    const gap = Math.round(S * DESIGN.GAP);
-    const small = Math.round(S * k);
-    const total = 2 * S + gap + (seconds ? gap + small : 0);
-    const x0 = Math.round((W - total) / 2);
-    const y0 = Math.round((H - S) / 2);
-    const cards = [{x: x0, y: y0, size: S}, {x: x0 + S + gap, y: y0, size: S}];
-    if (seconds)
-        cards.push({x: x0 + 2 * (S + gap), y: y0 + S - small, size: small});
-    return {S, gap, cards};
+export function clockLayout(monitorWidth, monitorHeight, seconds = false) {
+    const secondsScale = seconds ? DESIGN.SECONDS_SCALE : 0;
+    // row width measured in full card widths
+    const rowUnits = 2 + DESIGN.GAP + (seconds ? DESIGN.GAP + secondsScale : 0);
+    const cardSize = Math.floor(Math.min(
+        (monitorWidth * DESIGN.CLOCK_W_FRAC) / rowUnits,
+        monitorHeight * DESIGN.CLOCK_H_FRAC));
+    const gap = Math.round(cardSize * DESIGN.GAP);
+    const secondsSize = Math.round(cardSize * secondsScale);
+    const rowWidth = 2 * cardSize + gap + (seconds ? gap + secondsSize : 0);
+    const left = Math.round((monitorWidth - rowWidth) / 2);
+    const top = Math.round((monitorHeight - cardSize) / 2);
+
+    const cards = [
+        {x: left, y: top, size: cardSize},
+        {x: left + cardSize + gap, y: top, size: cardSize},
+    ];
+    if (seconds) {
+        cards.push({
+            x: left + 2 * (cardSize + gap),
+            y: top + cardSize - secondsSize,
+            size: secondsSize,
+        });
+    }
+    return {cardSize, gap, cards};
 }

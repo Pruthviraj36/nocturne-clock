@@ -1,107 +1,126 @@
 import {DESIGN} from './design.js';
 import {GLYPHS, CAP_HEIGHT, LABEL_TRACK, LABEL_STRETCH} from './glyphs.js';
 
-/** Flat [x,y,...] polygon of a rounded rectangle. */
-export function roundedRect(x, y, w, h, r, seg = 16) {
-    const p = [];
-    const corner = (cx, cy, a0) => {
-        for (let i = 0; i <= seg; i++) {
-            const a = a0 + (Math.PI / 2) * (i / seg);
-            p.push(cx + r * Math.cos(a), cy + r * Math.sin(a));
+/** Flat [x, y, ...] polygon of a rounded rectangle. */
+export function roundedRect(left, top, width, height, radius, segments = 16) {
+    const points = [];
+    const addCorner = (centerX, centerY, startAngle) => {
+        for (let step = 0; step <= segments; step++) {
+            const angle = startAngle + (Math.PI / 2) * (step / segments);
+            points.push(centerX + radius * Math.cos(angle), centerY + radius * Math.sin(angle));
         }
     };
-    corner(x + w - r, y + r, -Math.PI / 2);
-    corner(x + w - r, y + h - r, 0);
-    corner(x + r, y + h - r, Math.PI / 2);
-    corner(x + r, y + r, Math.PI);
-    return p;
+    addCorner(left + width - radius, top + radius, -Math.PI / 2);
+    addCorner(left + width - radius, top + height - radius, 0);
+    addCorner(left + radius, top + height - radius, Math.PI / 2);
+    addCorner(left + radius, top + radius, Math.PI);
+    return points;
 }
 
-function place(contours, sx, sy, ox, oy) {
-    return contours.map(c => {
-        const out = new Array(c.length);
-        for (let i = 0; i < c.length; i += 2) {
-            out[i] = ox + c[i] * sx;
-            out[i + 1] = oy + c[i + 1] * sy;
+/** Scale and move glyph contours from font units into card pixels. */
+function placeContours(contours, scaleX, scaleY, offsetX, offsetY) {
+    return contours.map(contour => {
+        const placed = new Array(contour.length);
+        for (let index = 0; index < contour.length; index += 2) {
+            placed[index] = offsetX + contour[index] * scaleX;
+            placed[index + 1] = offsetY + contour[index + 1] * scaleY;
         }
-        return out;
+        return placed;
     });
 }
 
+/** Copy of a contour moved horizontally by deltaX. */
+function shiftContour(contour, deltaX) {
+    const shifted = new Array(contour.length);
+    for (let index = 0; index < contour.length; index += 2) {
+        shifted[index] = contour[index] + deltaX;
+        shifted[index + 1] = contour[index + 1];
+    }
+    return shifted;
+}
+
 /**
- * Digits of a card, centred (by ink) in an S x S card. Glyphs are spaced by
+ * Digits of a card, centred (by ink) in a square card. Glyphs are spaced by
  * their ink, not their advance, so every pair sits DIGIT_GAP apart (wide pairs
  * like "48" or "44" used to collide with plain negative tracking).
  */
-export function layoutDigits(text, S) {
-    const H = DESIGN.DIGIT_H * S;
-    let pen = 0, prevInkR = null;
+export function layoutDigits(text, cardSize) {
+    const digitHeight = DESIGN.DIGIT_H * cardSize;
+    let pen = 0;
+    let previousInkRight = null;
+    let inkLeft = Infinity, inkRight = -Infinity;
     const placed = [];
-    let inkL = Infinity, inkR = -Infinity;
-    for (const ch of text) {
-        const g = GLYPHS[ch];
-        if (!g) continue;
-        if (prevInkR !== null)
-            pen = prevInkR + DESIGN.DIGIT_GAP - g.bbox[0];
-        placed.push({g, pen});
-        inkL = Math.min(inkL, pen + g.bbox[0]);
-        inkR = Math.max(inkR, pen + g.bbox[2]);
-        prevInkR = pen + g.bbox[2];
+
+    for (const character of text) {
+        const glyph = GLYPHS[character];
+        if (!glyph)
+            continue;
+        if (previousInkRight !== null)
+            pen = previousInkRight + DESIGN.DIGIT_GAP - glyph.bbox[0];
+        placed.push({glyph, pen});
+        inkLeft = Math.min(inkLeft, pen + glyph.bbox[0]);
+        inkRight = Math.max(inkRight, pen + glyph.bbox[2]);
+        previousInkRight = pen + glyph.bbox[2];
     }
-    const ox = S / 2 - ((inkL + inkR) / 2) * H;
-    const oy = DESIGN.DIGIT_TOP * S;
-    const out = [];
-    for (const {g, pen: p} of placed)
-        out.push(...place(g.contours.map(c => shift(c, p)), H, H, ox, oy));
-    return out;
+
+    const offsetX = cardSize / 2 - ((inkLeft + inkRight) / 2) * digitHeight;
+    const offsetY = DESIGN.DIGIT_TOP * cardSize;
+    const contours = [];
+    for (const {glyph, pen: glyphPen} of placed) {
+        const shifted = glyph.contours.map(contour => shiftContour(contour, glyphPen));
+        contours.push(...placeContours(shifted, digitHeight, digitHeight, offsetX, offsetY));
+    }
+    return contours;
 }
 
 /** "AM"/"PM" label at the top-left of the card. */
-export function layoutLabel(text, S) {
-    if (!text) return [];
-    const scale = (DESIGN.LABEL_CAP * S) / CAP_HEIGHT;   // px per normalised unit
+export function layoutLabel(text, cardSize) {
+    if (!text)
+        return [];
+    const scale = (DESIGN.LABEL_CAP * cardSize) / CAP_HEIGHT;   // px per font unit
     let pen = 0;
+    let inkLeft = Infinity;
     const placed = [];
-    let inkL = Infinity;
-    for (const ch of text) {
-        const g = GLYPHS[ch];
-        if (!g) continue;
-        placed.push({g, pen});
-        inkL = Math.min(inkL, pen + g.bbox[0]);
-        pen += g.adv + LABEL_TRACK * CAP_HEIGHT;
+
+    for (const character of text) {
+        const glyph = GLYPHS[character];
+        if (!glyph)
+            continue;
+        placed.push({glyph, pen});
+        inkLeft = Math.min(inkLeft, pen + glyph.bbox[0]);
+        pen += glyph.adv + LABEL_TRACK * CAP_HEIGHT;
     }
-    const top = GLYPHS.M.bbox[1];
-    const sx = scale * LABEL_STRETCH;
-    const ox = DESIGN.LABEL_X * S - inkL * sx;
-    const oy = DESIGN.LABEL_TOP * S - top * scale;
-    const out = [];
-    for (const {g, pen: p} of placed)
-        out.push(...place(g.contours.map(c => shift(c, p)), sx, scale, ox, oy));
-    return out;
+
+    const capTop = GLYPHS.M.bbox[1];
+    const scaleX = scale * LABEL_STRETCH;
+    const offsetX = DESIGN.LABEL_X * cardSize - inkLeft * scaleX;
+    const offsetY = DESIGN.LABEL_TOP * cardSize - capTop * scale;
+    const contours = [];
+    for (const {glyph, pen: glyphPen} of placed) {
+        const shifted = glyph.contours.map(contour => shiftContour(contour, glyphPen));
+        contours.push(...placeContours(shifted, scaleX, scale, offsetX, offsetY));
+    }
+    return contours;
 }
 
-function shift(c, dx) {
-    const o = new Array(c.length);
-    for (let i = 0; i < c.length; i += 2) {
-        o[i] = c[i] + dx;
-        o[i + 1] = c[i + 1];
-    }
-    return o;
-}
-
-/** Leftmost x of any ink with y in [y0, y1] (segments are clipped to the band). */
-export function minXInBand(polys, y0, y1) {
+/** Leftmost x of any ink between bandTop and bandBottom (edges clipped to the band). */
+export function minXInBand(polygons, bandTop, bandBottom) {
     let minX = Infinity;
-    for (const p of polys) {
-        const n = p.length;
-        for (let i = 0; i < n; i += 2) {
-            const j = (i + 2) % n;
-            let ax = p[i], ay = p[i + 1], bx = p[j], by = p[j + 1];
-            if (ay > by) { [ax, ay, bx, by] = [bx, by, ax, ay]; }
-            if (by < y0 || ay > y1) continue;
-            const t0 = ay < y0 ? (y0 - ay) / (by - ay) : 0;
-            const t1 = by > y1 ? (y1 - ay) / (by - ay) : 1;
-            minX = Math.min(minX, ax + (bx - ax) * t0, ax + (bx - ax) * t1);
+    for (const polygon of polygons) {
+        const length = polygon.length;
+        for (let index = 0; index < length; index += 2) {
+            const next = (index + 2) % length;
+            let startX = polygon[index], startY = polygon[index + 1];
+            let endX = polygon[next], endY = polygon[next + 1];
+            if (startY > endY)
+                [startX, startY, endX, endY] = [endX, endY, startX, startY];
+            if (endY < bandTop || startY > bandBottom)
+                continue;
+            const enterT = startY < bandTop ? (bandTop - startY) / (endY - startY) : 0;
+            const exitT = endY > bandBottom ? (bandBottom - startY) / (endY - startY) : 1;
+            minX = Math.min(minX,
+                startX + (endX - startX) * enterT,
+                startX + (endX - startX) * exitT);
         }
     }
     return minX;
@@ -112,42 +131,51 @@ export function minXInBand(polys, y0, y1) {
  * 10, 11 and 12. Nudge the digits right just enough to clear it, as long as a
  * minimum right margin survives. Digits that don't collide (e.g. "9") stay put.
  */
-function clearLabel(digits, label, S) {
+function clearLabel(digits, label, cardSize) {
     if (!label.length || !digits.length)
         return digits;
-    const clearance = 0.022 * S;
-    let ly0 = Infinity, ly1 = -Infinity, lx1 = -Infinity;
-    for (const p of label) {
-        for (let i = 0; i < p.length; i += 2) {
-            lx1 = Math.max(lx1, p[i]);
-            ly0 = Math.min(ly0, p[i + 1]);
-            ly1 = Math.max(ly1, p[i + 1]);
+
+    const clearance = 0.022 * cardSize;
+    let labelTop = Infinity, labelBottom = -Infinity, labelRight = -Infinity;
+    for (const polygon of label) {
+        for (let index = 0; index < polygon.length; index += 2) {
+            labelRight = Math.max(labelRight, polygon[index]);
+            labelTop = Math.min(labelTop, polygon[index + 1]);
+            labelBottom = Math.max(labelBottom, polygon[index + 1]);
         }
     }
-    const need = lx1 + clearance - minXInBand(digits, ly0 - clearance, ly1 + clearance);
-    if (!(need > 0))
+
+    const digitsLeft = minXInBand(digits, labelTop - clearance, labelBottom + clearance);
+    const overlap = labelRight + clearance - digitsLeft;
+    if (!(overlap > 0))
         return digits;
-    let maxX = -Infinity;
-    for (const p of digits) for (let i = 0; i < p.length; i += 2) maxX = Math.max(maxX, p[i]);
-    const dx = Math.min(need, Math.max(0, S * (1 - 0.045) - maxX));
-    return digits.map(p => shift(p, dx));
+
+    let digitsRight = -Infinity;
+    for (const polygon of digits) {
+        for (let index = 0; index < polygon.length; index += 2)
+            digitsRight = Math.max(digitsRight, polygon[index]);
+    }
+    const roomOnRight = Math.max(0, cardSize * (1 - 0.045) - digitsRight);
+    const nudge = Math.min(overlap, roomOnRight);
+    return digits.map(polygon => shiftContour(polygon, nudge));
 }
 
-const cache = new Map();
+const shapeCache = new Map();
 
 /** Polygons (px, card space) for one face; cached per size. */
-export function faceShape(face, S) {
-    const key = `${S}|${face.text}|${face.label}`;
-    let s = cache.get(key);
-    if (!s) {
-        if (cache.size > 200) cache.clear();
-        const label = layoutLabel(face.label, S);
-        s = {
-            card: roundedRect(0, 0, S, S, DESIGN.RADIUS * S),
-            digits: clearLabel(layoutDigits(face.text, S), label, S),
+export function faceShape(face, cardSize) {
+    const key = `${cardSize}|${face.text}|${face.label}`;
+    let shape = shapeCache.get(key);
+    if (!shape) {
+        if (shapeCache.size > 200)
+            shapeCache.clear();
+        const label = layoutLabel(face.label, cardSize);
+        shape = {
+            card: roundedRect(0, 0, cardSize, cardSize, DESIGN.RADIUS * cardSize),
+            digits: clearLabel(layoutDigits(face.text, cardSize), label, cardSize),
             label,
         };
-        cache.set(key, s);
+        shapeCache.set(key, shape);
     }
-    return s;
+    return shape;
 }
