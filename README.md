@@ -8,7 +8,9 @@
 
 Pure black, big flip cards, and a 3D leaf that falls under gravity and bounces as it lands.
 
-![Nocturne on a 1920×1080 lock screen, showing 9:41 PM](docs/images/lockscreen-12h.png)
+<p align="center">
+  <img src="docs/gifs/nocturne-lock-screen.gif" alt="Nocturne flip clock on the GNOME lock screen" width="600">
+</p>
 
 ![GNOME Shell 50](https://img.shields.io/badge/GNOME%20Shell-50-4a86cf?logo=gnome&logoColor=white)
 ![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)
