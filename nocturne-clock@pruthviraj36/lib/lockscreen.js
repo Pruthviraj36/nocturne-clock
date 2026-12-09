@@ -54,6 +54,19 @@ class MonitorView {
             this.cards[name].setFace(faces[name], animate);
     }
 
+    /**
+     * Destroy this monitor's actors and drop every reference to them.
+     * @param {boolean} actorsAlive false when the actors were already destroyed
+     *   together with the dialog, so only the references are released.
+     */
+    destroy(actorsAlive = true) {
+        if (actorsAlive)
+            this.root?.destroy();
+        this.root = null;
+        this.content = null;
+        this.cards = null;
+    }
+
     /** progress: 0 = clock page, 1 = password prompt page. */
     setTransition(progress, scaleFactor) {
         if (!this.primary)
@@ -130,7 +143,8 @@ export class FlipLockScreen {
     }
 
     _rebuild() {
-        this._layer.destroy_all_children();
+        for (const view of this._views)
+            view.destroy();
         const {monitors, primaryIndex} = Main.layoutManager;
         this._views = monitors.map((m, i) => {
             const v = new MonitorView(m, i === primaryIndex);
@@ -195,14 +209,22 @@ export class FlipLockScreen {
             }
         }
         this._ids = [];
-        this._wallClock?.run_dispose();
+        // Dropping the last reference lets GnomeDesktop.WallClock finalize and
+        // stop its own timer; its signal handler is already disconnected above.
         this._wallClock = null;
         this._settings = null;
+
+        // When the dialog itself is being destroyed, it takes our layer and all
+        // its children with it, so only the references are released.
+        for (const view of this._views)
+            view.destroy(!dialogGone);
+        this._views = [];
 
         if (!dialogGone) {
             this._restoreStock();
             this._layer.destroy();
         }
-        this._views = [];
+        this._layer = null;
+        this._dialog = null;
     }
 }

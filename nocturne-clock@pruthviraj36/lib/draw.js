@@ -3,102 +3,132 @@ import Cairo from 'cairo';
 import {DESIGN} from './design.js';
 import {faceShape} from './shapes.js';
 
-const DEG = Math.PI / 180;
+const RADIANS_PER_DEGREE = Math.PI / 180;
 
-function trace(cr, pts) {
-    cr.moveTo(pts[0], pts[1]);
-    for (let i = 2; i < pts.length; i += 2)
-        cr.lineTo(pts[i], pts[i + 1]);
-    cr.closePath();
+/** Trace a flat [x, y, x, y, ...] polygon as a closed path. */
+function tracePolygon(context, points) {
+    context.moveTo(points[0], points[1]);
+    for (let index = 2; index < points.length; index += 2)
+        context.lineTo(points[index], points[index + 1]);
+    context.closePath();
 }
 
-/** Trace pts after rotating the card plane about the hinge and projecting. */
-function traceProjected(cr, pts, p) {
-    for (let i = 0; i < pts.length; i += 2) {
-        const dy = pts[i + 1] - p.hinge;
-        const z = p.sgn * dy * p.sin;                 // towards the viewer = +
-        const k = p.d / (p.d - z);
-        const X = p.cx + (pts[i] - p.cx) * k;
-        const Y = p.hinge + dy * p.cos * k;
-        if (i === 0) cr.moveTo(X, Y); else cr.lineTo(X, Y);
+/**
+ * Trace a polygon after rotating the card plane about the hinge and applying
+ * a perspective projection from a camera in front of the card.
+ */
+function traceProjected(context, points, projection) {
+    for (let index = 0; index < points.length; index += 2) {
+        const offsetY = points[index + 1] - projection.hingeY;
+        // depth towards the viewer is positive
+        const depth = projection.direction * offsetY * projection.sine;
+        const perspective = projection.cameraDistance / (projection.cameraDistance - depth);
+        const screenX = projection.centerX + (points[index] - projection.centerX) * perspective;
+        const screenY = projection.hingeY + offsetY * projection.cosine * perspective;
+        if (index === 0)
+            context.moveTo(screenX, screenY);
+        else
+            context.lineTo(screenX, screenY);
     }
-    cr.closePath();
+    context.closePath();
 }
 
-function fillFace(cr, shape, f, tracer) {
-    cr.setFillRule(Cairo.FillRule.EVEN_ODD);
-    cr.setSourceRGB(DESIGN.CARD[0] * f, DESIGN.CARD[1] * f, DESIGN.CARD[2] * f);
-    tracer(cr, shape.card);
-    cr.fill();
-    cr.setSourceRGB(DESIGN.INK[0] * f, DESIGN.INK[1] * f, DESIGN.INK[2] * f);
-    for (const c of shape.digits) tracer(cr, c);
-    cr.fill();
-    for (const c of shape.label) tracer(cr, c);
-    cr.fill();
+/** Fill the card, its digits and its label, darkened by brightness (0..1). */
+function fillFace(context, shape, brightness, tracer) {
+    const [cardRed, cardGreen, cardBlue] = DESIGN.CARD;
+    const [inkRed, inkGreen, inkBlue] = DESIGN.INK;
+
+    context.setFillRule(Cairo.FillRule.EVEN_ODD);
+    context.setSourceRGB(cardRed * brightness, cardGreen * brightness, cardBlue * brightness);
+    tracer(context, shape.card);
+    context.fill();
+
+    context.setSourceRGB(inkRed * brightness, inkGreen * brightness, inkBlue * brightness);
+    for (const contour of shape.digits)
+        tracer(context, contour);
+    context.fill();
+    for (const contour of shape.label)
+        tracer(context, contour);
+    context.fill();
 }
 
-function halfRect(S, half) {
-    const h = S / 2, t = DESIGN.HINGE * S / 2;
-    return half === 'top' ? [0, 0, S, 0, S, h - t, 0, h - t] : [0, h + t, S, h + t, S, S, 0, S];
+/** Polygon of the top or bottom half of a card, leaving the hinge gap open. */
+function halfRectangle(cardSize, half) {
+    const middle = cardSize / 2;
+    const hingeHalfGap = DESIGN.HINGE * cardSize / 2;
+    if (half === 'top')
+        return [0, 0, cardSize, 0, cardSize, middle - hingeHalfGap, 0, middle - hingeHalfGap];
+    return [0, middle + hingeHalfGap, cardSize, middle + hingeHalfGap, cardSize, cardSize, 0, cardSize];
 }
 
-function paintHalf(cr, S, shape, half, shadeAlpha) {
-    cr.save();
-    trace(cr, halfRect(S, half));
-    cr.clip();
-    fillFace(cr, shape, 1, trace);
+/** Paint one static half of a card, with an optional shadow near the hinge. */
+function paintHalf(context, cardSize, shape, half, shadeAlpha) {
+    context.save();
+    tracePolygon(context, halfRectangle(cardSize, half));
+    context.clip();
+    fillFace(context, shape, 1, tracePolygon);
+
     if (shadeAlpha > 0.003) {
-        const h = S / 2;
-        const g = half === 'top'
-            ? new Cairo.LinearGradient(0, h, 0, h - S * 0.45)
-            : new Cairo.LinearGradient(0, h, 0, h + S * 0.45);
-        g.addColorStopRGBA(0, 0, 0, 0, shadeAlpha);
-        g.addColorStopRGBA(1, 0, 0, 0, 0);
-        cr.setSource(g);
-        trace(cr, halfRect(S, half));
-        cr.fill();
+        const middle = cardSize / 2;
+        const shadowReach = cardSize * 0.45;
+        const gradient = half === 'top'
+            ? new Cairo.LinearGradient(0, middle, 0, middle - shadowReach)
+            : new Cairo.LinearGradient(0, middle, 0, middle + shadowReach);
+        gradient.addColorStopRGBA(0, 0, 0, 0, shadeAlpha);
+        gradient.addColorStopRGBA(1, 0, 0, 0, 0);
+        context.setSource(gradient);
+        tracePolygon(context, halfRectangle(cardSize, half));
+        context.fill();
     }
-    cr.restore();
+    context.restore();
 }
 
-function paintLeaf(cr, S, shape, half, thetaDeg) {
-    const th = thetaDeg * DEG;
-    const p = {
-        hinge: S / 2, cx: S / 2, d: DESIGN.CAMERA * S,
-        sin: Math.sin(th), cos: Math.cos(th),
-        sgn: half === 'top' ? -1 : 1,
+/** Paint the moving leaf, tilted angleDegrees away from flat. */
+function paintLeaf(context, cardSize, shape, half, angleDegrees) {
+    const angle = angleDegrees * RADIANS_PER_DEGREE;
+    const projection = {
+        hingeY: cardSize / 2,
+        centerX: cardSize / 2,
+        cameraDistance: DESIGN.CAMERA * cardSize,
+        sine: Math.sin(angle),
+        cosine: Math.cos(angle),
+        direction: half === 'top' ? -1 : 1,
     };
-    if (p.cos < 0.002) return;                       // edge-on: nothing to see
-    const f = 1 - DESIGN.LEAF_DIM * p.sin;
-    cr.save();
-    traceProjected(cr, halfRect(S, half), p);
-    cr.clip();
-    fillFace(cr, shape, f, (c, pts) => traceProjected(c, pts, p));
-    cr.restore();
+    if (projection.cosine < 0.002)
+        return;   // edge-on: nothing to see
+
+    const brightness = 1 - DESIGN.LEAF_DIM * projection.sine;
+    context.save();
+    traceProjected(context, halfRectangle(cardSize, half), projection);
+    context.clip();
+    fillFace(context, shape, brightness,
+        (target, points) => traceProjected(target, points, projection));
+    context.restore();
 }
 
 /**
  * Paint one card.
- * @param cr   cairo context (transparent surface, logical px)
- * @param S    card edge in px
- * @param from face currently shown {text,label}
- * @param to   face being flipped to, or null when idle
- * @param phi  leaf angle 0..180 (ignored when idle)
- * @param landed true once the leaf has touched the lower half
+ * @param context   cairo context (transparent surface, logical px)
+ * @param cardSize  card edge in px
+ * @param fromFace  face currently shown {text, label}
+ * @param toFace    face being flipped to, or null when idle
+ * @param leafDegrees leaf angle 0..180 (ignored when idle)
+ * @param landed    true once the leaf has touched the lower half
  */
-export function paintCard(cr, S, from, to, phi, landed) {
-    const a = faceShape(from, S);
-    if (!to || phi <= 0) {
-        paintHalf(cr, S, a, 'top', 0);
-        paintHalf(cr, S, a, 'bottom', 0);
+export function paintCard(context, cardSize, fromFace, toFace, leafDegrees, landed) {
+    const fromShape = faceShape(fromFace, cardSize);
+    if (!toFace || leafDegrees <= 0) {
+        paintHalf(context, cardSize, fromShape, 'top', 0);
+        paintHalf(context, cardSize, fromShape, 'bottom', 0);
         return;
     }
-    const b = faceShape(to, S);
-    const shade = DESIGN.SHADE * Math.sin(phi * DEG);
-    paintHalf(cr, S, b, 'top', shade * 0.6);
-    paintHalf(cr, S, landed ? b : a, 'bottom', landed ? 0 : shade);
-    if (phi < 90)
-        paintLeaf(cr, S, a, 'top', phi);
+
+    const toShape = faceShape(toFace, cardSize);
+    const shade = DESIGN.SHADE * Math.sin(leafDegrees * RADIANS_PER_DEGREE);
+    paintHalf(context, cardSize, toShape, 'top', shade * 0.6);
+    paintHalf(context, cardSize, landed ? toShape : fromShape, 'bottom', landed ? 0 : shade);
+    if (leafDegrees < 90)
+        paintLeaf(context, cardSize, fromShape, 'top', leafDegrees);
     else
-        paintLeaf(cr, S, b, 'bottom', 180 - phi);
+        paintLeaf(context, cardSize, toShape, 'bottom', 180 - leafDegrees);
 }
