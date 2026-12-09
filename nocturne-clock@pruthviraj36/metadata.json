@@ -1,7 +1,7 @@
 {
   "uuid": "nocturne-clock@pruthviraj36",
   "name": "Nocturne",
-  "description": "A mechanical flip clock for your lock screen.\n\nLarge flip cards on pure black, with a 3D leaf that falls and lands with a small bounce. The clock is drawn natively with Cairo inside GNOME Shell, so it needs no web view or extra process. It follows the system 12/24-hour setting and appears on every monitor.\n\nOnly the in-session lock screen changes; the GDM login screen stays as it is.",
+  "description": "Turn your lock screen into a mechanical flip clock.\n\nBig flip cards on pure black. Every minute a card flips down and lands with a small bounce, like a real desk clock.\n\n• Follows your 12-hour or 24-hour setting\n• Shows on every monitor\n• Fades away smoothly when you start typing your password\n• Light on resources: runs inside GNOME Shell with no extra apps, and stops completely while you are unlocked\n\nChanges only the lock screen you see after locking (Super + L); the login screen stays the same.",
   "shell-version": ["50"],
   "session-modes": ["user", "unlock-dialog"],
   "url": "https://github.com/pruthviraj36/nocturne-clock",
