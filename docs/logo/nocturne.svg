@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Nocturne</title>
+  <defs>
+    <!-- the hinge: a thin gap through card and moon, like the clock's cards -->
+    <mask id="hinge">
+      <rect width="256" height="256" fill="#fff"/>
+      <rect x="0" y="126" width="256" height="4" fill="#000"/>
+    </mask>
+    <!-- crescent = disc minus an offset disc -->
+    <mask id="crescent">
+      <circle cx="122" cy="132" r="70" fill="#fff"/>
+      <circle cx="154" cy="106" r="60" fill="#000"/>
+    </mask>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#202020"/>
+      <stop offset="0.49" stop-color="#181818"/>
+      <stop offset="0.51" stop-color="#151515"/>
+      <stop offset="1" stop-color="#101010"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d6d6d6"/>
+      <stop offset="1" stop-color="#a8a8a8"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g mask="url(#hinge)">
+    <rect x="16" y="16" width="224" height="224" rx="22" fill="url(#card)"/>
+    <rect x="16" y="16" width="224" height="224" rx="22" fill="url(#ink)" mask="url(#crescent)"/>
+    <!-- soft shadow under the hinge -->
+    <rect x="16" y="130" width="224" height="26" fill="url(#shade)"/>
+    <!-- stars -->
+    <circle cx="186" cy="64" r="5" fill="#c8c8c8"/>
+    <circle cx="206" cy="98" r="3" fill="#9a9a9a"/>
+    <circle cx="164" cy="50" r="2.5" fill="#8a8a8a"/>
+  </g>
+</svg>

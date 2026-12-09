@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo/nocturne.svg" alt="Nocturne logo" width="128">
+
 # Nocturne
 
 **A mechanical flip clock for your GNOME lock screen.**
@@ -82,21 +84,6 @@ Every visual proportion and the flip timing are in `lib/design.js`.
 `metadata.json` declares the `unlock-dialog` session mode so the extension stays active while the screen is locked.
 
 The flip is drawn by `lib/draw.js` from vector outlines. It does not use Clutter's `rotation_angle_x`, because the stage camera is too close and would enlarge the falling leaf about 1.85 times. `lib/draw.js` uses its own camera distance (`DESIGN.CAMERA`) instead.
-
-## Development
-
-```bash
-npm test                 # logic tests (Node)
-./tools/screenshots.sh   # regenerate the README images (gjs + ImageMagick)
-./pack.sh                # build dist/nocturne-clock@pruthviraj36.shell-extension.zip
-gjs -m tools/preview.js out/   # contact sheets for tuning the design
-```
-
-To debug, watch the GNOME Shell log while you lock and unlock:
-
-```bash
-journalctl -f -o cat /usr/bin/gnome-shell
-```
 
 ## License
 
